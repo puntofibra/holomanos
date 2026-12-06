@@ -118,6 +118,7 @@
   <div style="margin-top:6px;opacity:.75"><span>🖱️</span><p>Ratón: arrastra · rueda = tamaño · doble clic = explotar · Shift = dibujar · N = nuevo</p></div>
 </div>
 <div class="botones">
+  <button class="redondo" id="bCamSw" title="Cambiar cámara" style="display:none">📷</button>
   <button class="redondo" id="bGuia" title="Gestos">?</button>
   <button class="redondo" id="bComp2" title="Compartir">➦</button>
 </div>
@@ -700,12 +701,15 @@ $('#bCam').onclick = async () => {
   try {
     await manos.iniciar(txt => elEstado.textContent = txt);
     crearPlanoVideo(manos.video); empezar('cam');
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (cams.length > 1) $('#bCamSw').style.display = '';
   } catch (e) {
     console.error(e); $('#bCam').disabled = false;
     elEstado.textContent = e.name === 'NotAllowedError' ? 'Permiso de cámara denegado. Puedes probar con el ratón.' : 'No se pudo iniciar la cámara (' + (e.message || e.name) + ').';
   }
 };
 $('#bRaton').onclick = () => empezar('raton');
+$('#bCamSw').onclick = async () => { try { const n = await manos.cambiarCamara(); aviso('📷 ' + (n || 'CÁMARA CAMBIADA')); } catch (e) { aviso('No se pudo cambiar de cámara'); } };
 $('#bGuia').onclick = () => $('#guia').classList.toggle('oculta');
 
 /* ---- compartir e instalar ---- */

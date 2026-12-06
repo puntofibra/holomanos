@@ -68,9 +68,7 @@ export class Manos {
     const v = this.op.video || Object.assign(document.createElement('video'), { playsInline: true, muted: true, autoplay: true });
     v.setAttribute('playsinline', ''); v.muted = true;
     this.video = v;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
-    });
+    const stream = await this._abrirCamaraDelantera();
     v.srcObject = stream;
     await v.play();
     if (!v.videoWidth) await new Promise(r => v.addEventListener('loadedmetadata', r, { once: true }));
@@ -89,6 +87,57 @@ export class Manos {
     onEstado('¡Listo!');
     this._emit('listo', this);
     return this;
+  }
+
+  /* ---------- cámara delantera (en portátiles facingMode se ignora: se elige por nombre) ---------- */
+  async _abrirCamaraDelantera() {
+    const tam = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    const abrir = extra => navigator.mediaDevices.getUserMedia({ video: { ...tam, ...extra }, audio: false });
+    let guardada = null;
+    try { guardada = localStorage.getItem('holomanos_cam'); } catch (e) {}
+    let stream;
+    if (guardada) { try { stream = await abrir({ deviceId: { exact: guardada } }); } catch (e) { stream = null; } }
+    if (!stream) { try { stream = await abrir({ facingMode: { exact: 'user' } }); } catch (e) { stream = await abrir({ facingMode: 'user' }); } }
+    if (guardada && stream) return stream;
+    // Con el permiso ya concedido, los nombres de las cámaras son visibles: elegimos la delantera
+    try {
+      const pista = stream.getVideoTracks()[0];
+      const actual = pista.getSettings();
+      const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+      const nota = d => {
+        const n = (d.label || '').toLowerCase();
+        let p = 0;
+        if (/front|frontal|delanter|user|facetime|integrated|integrada|built-in|internal|hd webcam|hd camera|webcam/.test(n)) p += 10;
+        if (/back|rear|trasera|environment|world|posterior/.test(n)) p -= 20;
+        if (/\bir\b|infrared|infrarroj|windows hello|depth|virtual|obs|droidcam|iriun|phone link|enlace movil|enlace móvil/.test(n)) p -= 30;
+        return p;
+      };
+      let mejor = cams.reduce((a, b) => (nota(b) > nota(a) ? b : a), cams[0]);
+      const actualCam = cams.find(c => c.deviceId === actual.deviceId);
+      const actualMal = actual.facingMode === 'environment' || (actualCam && nota(actualCam) < nota(mejor));
+      if (mejor && actualMal && mejor.deviceId !== actual.deviceId) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = await abrir({ deviceId: { exact: mejor.deviceId } });
+      }
+      const id = stream.getVideoTracks()[0].getSettings().deviceId;
+      if (id) try { localStorage.setItem('holomanos_cam', id); } catch (e) {}
+    } catch (e) { console.warn('No se pudo elegir cámara', e); }
+    return stream;
+  }
+
+  /* Pasa a la siguiente cámara (por si aun así sale la que no es) y la recuerda */
+  async cambiarCamara() {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    if (cams.length < 2 || !this.video) return;
+    const actual = this.video.srcObject?.getVideoTracks()[0]?.getSettings().deviceId;
+    const sig = cams[(cams.findIndex(c => c.deviceId === actual) + 1) % cams.length];
+    this.video.srcObject?.getTracks().forEach(t => t.stop());
+    this.video.srcObject = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: sig.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+    });
+    await this.video.play();
+    try { localStorage.setItem('holomanos_cam', sig.deviceId); } catch (e) {}
+    return sig.label;
   }
 
   detener() {

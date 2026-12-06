@@ -1,4 +1,4 @@
-const C = 'holomanos-v1';
+const C = 'holomanos-v2';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(['./', './index.html', './manos.js', './manifest.json', './icon.png']))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
