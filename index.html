@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HOLOMANOS — Hologramas que se controlan con las manos</title>
+<meta name="description" content="Agarra, lanza, haz explotar y dibuja hologramas en 3D solo con tus manos, usando la cámara. Sin instalar nada.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HOLOMANOS — Controla hologramas con tus manos">
+<meta property="og:description" content="Agarra, lanza, explota y dibuja hologramas 3D con las manos delante de la cámara.">
+<meta property="og:image" content="https://puntofibra.github.io/holomanos/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://puntofibra.github.io/holomanos/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#010409">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root{ --cy:#3ff0ff; --am:#ffb347; --mg:#ff4fd8; --bg:#010409; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ width:100%; height:100%; overflow:hidden; background:var(--bg); color:#cffaff;
+    font-family:'Share Tech Mono',monospace; -webkit-user-select:none; user-select:none; touch-action:none; }
+  canvas{ position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud{ pointer-events:none; }
+  .hudtxt{ position:fixed; font-size:12px; letter-spacing:.12em; color:var(--cy); text-shadow:0 0 8px rgba(63,240,255,.7); pointer-events:none; line-height:1.6; }
+  #tl{ top:14px; left:16px; } #tr{ top:14px; right:16px; text-align:right; }
+  #tl b{ font-family:Orbitron; font-weight:900; font-size:15px; letter-spacing:.25em; }
+  #aviso{ position:fixed; left:50%; top:16%; transform:translateX(-50%); font-family:Orbitron; font-size:clamp(16px,2.4vw,26px);
+    letter-spacing:.3em; color:var(--am); text-shadow:0 0 18px rgba(255,179,71,.8); opacity:0; transition:opacity .25s; pointer-events:none; white-space:nowrap; }
+  #pista{ position:fixed; left:50%; bottom:9%; transform:translateX(-50%); font-size:15px; letter-spacing:.2em; color:var(--cy);
+    text-shadow:0 0 10px var(--cy); opacity:0; transition:opacity .5s; pointer-events:none; text-align:center; }
+
+  /* pantalla de inicio */
+  #intro{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:10;
+    background:radial-gradient(ellipse at center, rgba(1,4,9,.25) 0%, rgba(1,4,9,.85) 75%); transition:opacity .6s; }
+  #intro.fuera{ opacity:0; pointer-events:none; }
+  .panel{ width:min(560px,92vw); padding:34px 30px 26px; text-align:center; position:relative;
+    border:1px solid rgba(63,240,255,.35); background:rgba(2,14,22,.55); backdrop-filter:blur(6px);
+    clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px); }
+  .panel::before{ content:''; position:absolute; inset:6px; border:1px dashed rgba(63,240,255,.15); pointer-events:none;
+    clip-path:inherit; }
+  h1{ font-family:Orbitron; font-weight:900; font-size:clamp(30px,7vw,52px); letter-spacing:.18em; color:#e9feff;
+    text-shadow:0 0 12px var(--cy),0 0 40px rgba(63,240,255,.6); }
+  .sub{ margin:10px 0 26px; font-size:14px; letter-spacing:.14em; color:#8fe9f5; }
+  .btn{ font-family:Orbitron; font-weight:700; letter-spacing:.2em; font-size:15px; color:#021016; cursor:pointer;
+    background:var(--cy); border:0; padding:16px 26px; width:100%; margin-bottom:12px;
+    box-shadow:0 0 22px rgba(63,240,255,.55); clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);
+    transition:transform .15s, box-shadow .15s; }
+  .btn:hover{ transform:translateY(-2px); box-shadow:0 0 36px rgba(63,240,255,.9); }
+  .btn.sec{ background:transparent; color:var(--cy); border:1px solid rgba(63,240,255,.5); box-shadow:none; font-size:13px; padding:12px; }
+  .fila{ display:flex; gap:10px; } .fila .btn{ margin-bottom:0; }
+  #estado{ min-height:20px; margin-top:14px; font-size:13px; color:var(--am); letter-spacing:.1em; }
+  .mini{ margin-top:12px; font-size:11px; color:#5fb9c6; letter-spacing:.08em; }
+
+  /* guía de gestos */
+  #guia{ position:fixed; left:14px; bottom:14px; z-index:5; width:min(330px,calc(100vw - 28px)); font-size:12.5px; line-height:1.55;
+    background:rgba(2,14,22,.6); border:1px solid rgba(63,240,255,.3); padding:12px 14px 10px; backdrop-filter:blur(4px); transition:transform .35s, opacity .35s; }
+  #guia.oculta{ transform:translateY(calc(100% + 20px)); opacity:0; pointer-events:none; }
+  #guia h3{ font-family:Orbitron; font-size:12px; letter-spacing:.25em; color:var(--cy); margin-bottom:6px; }
+  #guia div{ display:flex; gap:8px; } #guia span{ width:26px; flex:none; text-align:center; }
+  #guia em{ color:var(--am); font-style:normal; }
+  .botones{ position:fixed; right:14px; bottom:14px; z-index:6; display:flex; gap:8px; }
+  .redondo{ width:44px; height:44px; border-radius:50%; border:1px solid rgba(63,240,255,.5); background:rgba(2,14,22,.6);
+    color:var(--cy); font-size:18px; cursor:pointer; font-family:Orbitron; }
+  .redondo:hover{ background:rgba(63,240,255,.2); }
+
+  /* menú compartir / instalar */
+  #modal{ position:fixed; inset:0; z-index:20; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.6); }
+  #modal.ver{ display:flex; }
+  #modal .panel{ width:min(420px,90vw); }
+  #modal h2{ font-family:Orbitron; letter-spacing:.2em; font-size:18px; color:var(--cy); margin-bottom:16px; }
+  #modal p{ font-size:14px; line-height:1.6; margin-bottom:16px; color:#bff4fb; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="hud"></canvas>
+
+<div class="hudtxt" id="tl"><b>HOLOMANOS</b><br><span id="stats">SISTEMA EN ESPERA</span></div>
+<div class="hudtxt" id="tr"><span id="reloj"></span><br><span id="modo">MODO DEMO</span></div>
+<div id="aviso"></div>
+<div id="pista">✋ LEVANTA LAS MANOS DELANTE DE LA CÁMARA</div>
+
+<div id="intro">
+  <div class="panel">
+    <h1>HOLOMANOS</h1>
+    <p class="sub">CONTROLA HOLOGRAMAS 3D CON TUS MANOS</p>
+    <button class="btn" id="bCam">▶ ACTIVAR CÁMARA</button>
+    <button class="btn sec" id="bRaton">PROBAR CON RATÓN / DEDO</button>
+    <div class="fila">
+      <button class="btn sec" id="bInstalar">⬇ INSTALAR</button>
+      <button class="btn sec" id="bCompartir">➦ COMPARTIR</button>
+    </div>
+    <div id="estado"></div>
+    <p class="mini">La imagen de la cámara se procesa en tu dispositivo y no sale de él.</p>
+  </div>
+</div>
+
+<div id="guia" class="oculta">
+  <h3>GESTOS</h3>
+  <div><span>🤏</span><p><em>Pellizca</em> un holograma para agarrarlo · acerca o aleja la mano para la profundidad</p></div>
+  <div><span>🚀</span><p><em>Suéltalo en movimiento</em> para lanzarlo</p></div>
+  <div><span>👐</span><p><em>Pellizca con las dos manos</em> para agrandarlo y girarlo</p></div>
+  <div><span>✋</span><p><em>Pasa la mano abierta</em> por encima para hacerlo girar</p></div>
+  <div><span>✊</span><p><em>Cierra el puño</em> encima: ¡explota y se reconstruye!</p></div>
+  <div><span>☝️</span><p><em>Solo el índice</em>: dibuja con luz en el aire</p></div>
+  <div><span>🙌</span><p><em>Junta las dos manos abiertas</em>: crea un holograma nuevo</p></div>
+  <div style="margin-top:6px;opacity:.75"><span>🖱️</span><p>Ratón: arrastra · rueda = tamaño · doble clic = explotar · Shift = dibujar · N = nuevo</p></div>
+</div>
+<div class="botones">
+  <button class="redondo" id="bGuia" title="Gestos">?</button>
+  <button class="redondo" id="bComp2" title="Compartir">➦</button>
+</div>
+
+<div id="modal"><div class="panel"><h2 id="mTit"></h2><div id="mCuerpo"></div><button class="btn sec" id="mCerrar">CERRAR</button></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Manos } from './manos.js';
+
+const $ = s => document.querySelector(s);
+const glc = $('#gl'), hud = $('#hud'), hx = hud.getContext('2d');
+let W = innerWidth, H = innerHeight, DPR = Math.min(devicePixelRatio || 1, 2);
+const CY = 0x3ff0ff, AM = 0xffb347, MG = 0xff4fd8;
+
+/* ================= ESCENA 3D ================= */
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(DPR); renderer.setSize(W, H);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x010409);
+const FOV = 50, CAMZ = 10;
+const camera = new THREE.PerspectiveCamera(FOV, W / H, 0.1, 300); camera.position.set(0, 0, CAMZ);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const BLOOM = 1.15;
+const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), BLOOM, 0.55, 0.3);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+const TANH = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+let viewH = 2 * CAMZ * TANH, viewW = viewH * W / H, baseScale = 1;
+
+const PR = { value: DPR };
+function matParticulas() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uPR: PR },
+    vertexShader: `attribute vec3 aColor; attribute float aAlpha; attribute float aSize; uniform float uPR;
+      varying vec3 vC; varying float vA;
+      void main(){ vC=aColor; vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.0);
+        gl_PointSize=aSize*uPR*(260.0/max(0.1,-mv.z)); gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vA;
+      void main(){ vec2 c=gl_PointCoord-0.5; float d=length(c); if(d>0.5) discard;
+        float a=pow(1.0-d*2.0,1.6); gl_FragColor=vec4(vC, a*vA); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+}
+function lineMat(color, opacity = 0.9) {
+  return new THREE.LineBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+}
+function puntos(arr, color, size = 0.1, alpha = 1) {
+  const n = arr.length / 3, g = new THREE.BufferGeometry(), c = new THREE.Color(color);
+  const col = new Float32Array(n * 3), al = new Float32Array(n).fill(alpha), sz = new Float32Array(n).fill(size);
+  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+  g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aAlpha', new THREE.BufferAttribute(al, 1));
+  g.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+  const p = new THREE.Points(g, matParticulas()); p.frustumCulled = false; return p;
+}
+function lineas(arr, color, op) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+  return new THREE.LineSegments(g, lineMat(color, op));
+}
+
+/* ---- sistema de partículas genérico ---- */
+class Particulas {
+  constructor(max, freno = 0.96) {
+    this.max = max; this.freno = freno; this.i = 0;
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3);
+    this.alpha = new Float32Array(max); this.size = new Float32Array(max);
+    this.vel = new Float32Array(max * 3); this.vida = new Float32Array(max); this.vidaMax = new Float32Array(max); this.a0 = new Float32Array(max);
+    const g = new THREE.BufferGeometry();
+    this.aP = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aC = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
+    this.aA = new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage);
+    this.aS = new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('position', this.aP); g.setAttribute('aColor', this.aC); g.setAttribute('aAlpha', this.aA); g.setAttribute('aSize', this.aS);
+    this.points = new THREE.Points(g, matParticulas()); this.points.frustumCulled = false; scene.add(this.points);
+  }
+  emit(x, y, z, vx, vy, vz, c, size, vida, a = 1) {
+    const i = this.i; this.i = (this.i + 1) % this.max; const k = i * 3;
+    this.pos[k] = x; this.pos[k + 1] = y; this.pos[k + 2] = z;
+    this.vel[k] = vx; this.vel[k + 1] = vy; this.vel[k + 2] = vz;
+    this.col[k] = c.r; this.col[k + 1] = c.g; this.col[k + 2] = c.b;
+    this.size[i] = size; this.vida[i] = vida; this.vidaMax[i] = vida; this.a0[i] = a;
+    this.sucio = true;
+  }
+  update(dt) {
+    const f = Math.pow(this.freno, dt * 60);
+    for (let i = 0; i < this.max; i++) {
+      if (this.vida[i] <= 0) { this.alpha[i] = 0; continue; }
+      this.vida[i] -= dt; const k = i * 3;
+      this.vel[k] *= f; this.vel[k + 1] *= f; this.vel[k + 2] *= f;
+      this.pos[k] += this.vel[k] * dt; this.pos[k + 1] += this.vel[k + 1] * dt; this.pos[k + 2] += this.vel[k + 2] * dt;
+      const t = Math.max(0, this.vida[i] / this.vidaMax[i]);
+      this.alpha[i] = this.a0[i] * Math.min(1, t * 1.6);
+    }
+    this.aP.needsUpdate = true; this.aA.needsUpdate = true;
+    if (this.sucio) { this.aC.needsUpdate = true; this.aS.needsUpdate = true; this.sucio = false; }
+  }
+}
+const pintura = new Particulas(9000, 0.93);
+const chispas = new Particulas(3000, 0.94);
+
+/* ---- fondo: suelo, polvo y vídeo ---- */
+const suelo = new THREE.GridHelper(90, 90, 0x1d7d94, 0x0b3341);
+suelo.material.transparent = true; suelo.material.opacity = 0.35; suelo.material.depthWrite = false;
+suelo.position.set(0, -5.4, -10); scene.add(suelo);
+{
+  const a = []; for (let i = 0; i < 900; i++) a.push((Math.random() - .5) * 60, (Math.random() - .5) * 34, -Math.random() * 30 - 2);
+  var polvo = puntos(a, 0x2a8fa6, 0.12, 0.55); scene.add(polvo);
+}
+let planoVideo = null, matVideo = null;
+function crearPlanoVideo(video) {
+  const tex = new THREE.VideoTexture(video);
+  matVideo = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, uT: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D map; uniform float uT; varying vec2 vUv;
+      void main(){ vec3 c=texture2D(map,vec2(1.0-vUv.x,vUv.y)).rgb; float g=dot(c,vec3(.299,.587,.114));
+        vec3 col=vec3(0.07,0.24,0.32)*g*1.15+vec3(0.0,0.012,0.025);
+        col*=0.86+0.14*sin(vUv.y*900.0+uT*5.0);
+        float v=smoothstep(1.25,0.35,length(vUv-0.5)*1.7); gl_FragColor=vec4(col*v,1.0); }`,
+    depthWrite: false
+  });
+  planoVideo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), matVideo);
+  planoVideo.position.z = -25; planoVideo.renderOrder = -1; scene.add(planoVideo);
+  ajustarPlanoVideo();
+}
+function ajustarPlanoVideo() {
+  if (!planoVideo) return;
+  const v = manos.video, va = v.videoWidth / v.videoHeight, sa = W / H;
+  const h = 2 * (CAMZ + 25) * TANH, w = h * sa;
+  if (va > sa) planoVideo.scale.set(h * va, h, 1); else planoVideo.scale.set(w, w / va, 1);
+}
+
+/* ================= HOLOGRAMAS ================= */
+function fib(n, r) { const a = []; for (let i = 0; i < n; i++) { const y = 1 - (i / (n - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.39996; a.push(Math.cos(th) * rr * r, y * r, Math.sin(th) * rr * r); } return a; }
+
+function hPlaneta() {
+  const g = new THREE.Group();
+  g.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1.12, 3)), lineMat(CY, 0.28)));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(1.08, 32, 32), new THREE.MeshBasicMaterial({ color: 0x05303c, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const f = fib(2200, 1.15), tierra = [];
+  for (let i = 0; i < f.length; i += 3) {
+    const [x, y, z] = [f[i], f[i + 1], f[i + 2]];
+    const n = Math.sin(x * 3.1 + y * 1.7) * Math.cos(z * 2.3 - x * 1.1) + Math.sin(y * 4.2 + z * 2.9) * 0.5 + Math.cos(x * 5.3 - z * 4.1) * 0.25;
+    if (n > 0.2) tierra.push(x, y, z);
+  }
+  g.add(puntos(tierra, CY, 0.09, 0.95));
+  const an = []; for (let i = 0; i < 1100; i++) { const a = Math.random() * Math.PI * 2, r = 1.55 + Math.pow(Math.random(), 0.7) * 0.6; an.push(Math.cos(a) * r, (Math.random() - .5) * 0.03, Math.sin(a) * r); }
+  const anillo = new THREE.Group(); anillo.add(puntos(an, AM, 0.06, 0.85)); anillo.rotation.set(1.2, 0, 0.3); g.add(anillo);
+  const luna = new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(0.15, 1)), lineMat(0x8ff6ff, 0.45)); g.add(luna);
+  return { g, nombre: 'PLANETA', r: 1.6, up(t, dt) { luna.position.set(Math.cos(t * .9) * 2.3, Math.sin(t * .9) * .5, Math.sin(t * .9) * 2.3); anillo.rotation.y += dt * .25; } };
+}
+function hNucleo() {
+  const g = new THREE.Group(), anillos = [];
+  for (let i = 0; i < 4; i++) {
+    const r = 0.55 + i * 0.27, a = [], tk = [];
+    for (let j = 0; j < 128; j++) { const t0 = j / 128 * Math.PI * 2, t1 = (j + 1) / 128 * Math.PI * 2; if (j % 16 < 13 || i % 2) a.push(Math.cos(t0) * r, Math.sin(t0) * r, 0, Math.cos(t1) * r, Math.sin(t1) * r, 0); }
+    for (let k = 0; k < 24; k++) { const t = k / 24 * Math.PI * 2; tk.push(Math.cos(t) * r, Math.sin(t) * r, 0, Math.cos(t) * (r + 0.08), Math.sin(t) * (r + 0.08), 0); }
+    const rg = new THREE.Group(); rg.add(lineas(a, i % 2 ? AM : CY, 0.95)); rg.add(lineas(tk, i % 2 ? AM : CY, 0.6));
+    rg.rotation.set(Math.random() * 3, Math.random() * 3, 0); g.add(rg);
+    anillos.push({ rg, sx: (Math.random() - .5) * 2.6, sy: (Math.random() - .5) * 2.6 });
+  }
+  const corazon = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 2), new THREE.MeshBasicMaterial({ color: 0x2fb8cc })); g.add(corazon);
+  g.add(puntos(fib(500, 0.42), CY, 0.1, 0.7));
+  return { g, nombre: 'NÚCLEO', r: 1.45, up(t, dt) { anillos.forEach(a => { a.rg.rotation.x += a.sx * dt; a.rg.rotation.y += a.sy * dt; }); corazon.scale.setScalar(1 + 0.18 * Math.sin(t * 6)); } };
+}
+function hTeseracto() {
+  const V = []; for (let i = 0; i < 16; i++) V.push([i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1, i & 8 ? 1 : -1]);
+  const E = []; for (let i = 0; i < 16; i++) for (let j = i + 1; j < 16; j++) { const d = i ^ j; if ((d & (d - 1)) === 0) E.push([i, j]); }
+  const g = new THREE.Group();
+  const lin = lineas(new Array(E.length * 6).fill(0), CY, 0.95); g.add(lin);
+  const vp = puntos(new Array(48).fill(0), AM, 0.22, 1); g.add(vp);
+  const P = V.map(() => [0, 0, 0]);
+  return { g, nombre: 'TESERACTO 4D', r: 1.5, up(t) {
+    const a = t * 0.7, b = t * 0.43, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+    V.forEach(([x, y, z, w], i) => {
+      const x1 = x * ca - w * sa, w1 = x * sa + w * ca, y1 = y * cb - w1 * sb, w2 = y * sb + w1 * cb, k = 1.3 / (3 - w2);
+      P[i][0] = x1 * k; P[i][1] = y1 * k; P[i][2] = z * k;
+    });
+    const lp = lin.geometry.attributes.position.array;
+    E.forEach(([i, j], n) => { lp.set(P[i], n * 6); lp.set(P[j], n * 6 + 3); });
+    lin.geometry.attributes.position.needsUpdate = true;
+    const pp = vp.geometry.attributes.position.array; P.forEach((p, i) => pp.set(p, i * 3)); vp.geometry.attributes.position.needsUpdate = true;
+  } };
+}
+function hHelice() {
+  const g = new THREE.Group(), a = [], b = [], r = [];
+  for (let i = 0; i < 140; i++) {
+    const t = i / 139, y = (t - .5) * 3, an = t * Math.PI * 4;
+    a.push(Math.cos(an) * .6, y, Math.sin(an) * .6); b.push(Math.cos(an + Math.PI) * .6, y, Math.sin(an + Math.PI) * .6);
+    if (i % 7 === 0) r.push(Math.cos(an) * .6, y, Math.sin(an) * .6, Math.cos(an + Math.PI) * .6, y, Math.sin(an + Math.PI) * .6);
+  }
+  g.add(puntos(a, CY, 0.13)); g.add(puntos(b, MG, 0.13)); g.add(lineas(r, AM, 0.6));
+  return { g, nombre: 'ADN', r: 1.6, up(t, dt) { g.rotation.y += dt * 1.2; } };
+}
+function hNudo() {
+  const g = new THREE.Group();
+  g.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.TorusKnotGeometry(0.75, 0.2, 110, 8, 2, 3)), lineMat(MG, 0.35)));
+  const c = []; for (let i = 0; i < 600; i++) { const u = i / 600 * Math.PI * 2, p = 2, q = 3, rr = 0.75 * (2 + Math.cos(q * u)) / 2.0; c.push(rr * Math.cos(p * u) * 1.0, rr * Math.sin(p * u), -Math.sin(q * u) * 0.375); }
+  g.add(puntos(c, 0xffffff, 0.07, 0.9));
+  return { g, nombre: 'NUDO TÓRICO', r: 1.3, up() {} };
+}
+function hCristal() {
+  const g = new THREE.Group();
+  const e1 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.05, 0)), lineMat(CY, 1));
+  const e2 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.6, 0)), lineMat(AM, 1));
+  const e3 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.DodecahedronGeometry(1.3, 0)), lineMat(MG, 0.35));
+  g.add(e1, e2, e3);
+  g.add(puntos(Array.from(new THREE.IcosahedronGeometry(1.05, 0).attributes.position.array), 0xffffff, 0.2));
+  return { g, nombre: 'CRISTAL', r: 1.4, up(t, dt) { e2.rotation.y -= dt * 1.5; e2.rotation.x += dt * .7; e3.rotation.y += dt * .2; } };
+}
+const FABRICAS = [hPlaneta, hNucleo, hTeseracto, hHelice, hNudo, hCristal];
+let nHolos = 0, siguiente = 3;
+const holos = [];
+const GIRO_BASE = new THREE.Vector3(0.08, 0.32, 0);
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpM = new THREE.Matrix4();
+
+class Holo {
+  constructor(tipo, x, y) {
+    const b = FABRICAS[tipo](); this.b = b; this.nombre = b.nombre; this.r = b.r; this.id = ++nHolos;
+    this.raiz = new THREE.Group(); this.raiz.add(b.g); scene.add(this.raiz);
+    this.pos = this.raiz.position; this.pos.set(x, y, 0);
+    this.vel = new THREE.Vector3(); this.giro = new THREE.Vector3(0.1, 0.35, 0);
+    this.s = 0.01; this.ts = 1; this.agarres = new Set(); this.estado = 'ok'; this.t = Math.random() * 10; this.dos = null; this.foco = 0;
+  }
+  get escala() { return this.s * baseScale; }
+  pantalla() {
+    const c = aPantalla(this.pos); tmpV2.copy(this.pos); tmpV2.x += this.r * this.escala;
+    const e = aPantalla(tmpV2); return { x: c[0], y: c[1], r: Math.abs(e[0] - c[0]) };
+  }
+  explotar(reconstruir = true) {
+    if (this.estado !== 'ok') return;
+    this.estado = 'boom'; this.tb = 0; this.reconstruir = reconstruir;
+    this.agarres.clear(); this.dos = null;
+    this.raiz.updateMatrixWorld(true);
+    const inv = tmpM.copy(this.raiz.matrixWorld).invert(), loc = [];
+    this.b.g.traverse(o => {
+      const a = o.geometry?.attributes?.position; if (!a) return;
+      const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), paso = Math.max(1, Math.floor(a.count / 500));
+      for (let i = 0; i < a.count; i += paso) { tmpV.fromBufferAttribute(a, i).applyMatrix4(m); loc.push(tmpV.x, tmpV.y, tmpV.z); }
+    });
+    const n = Math.min(loc.length / 3, 2600);
+    this.loc = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const j = Math.floor(Math.random() * loc.length / 3); this.loc.set([loc[j * 3], loc[j * 3 + 1], loc[j * 3 + 2]], i * 3); }
+    const w = [], cols = [CY, AM, 0xffffff, MG];
+    for (let i = 0; i < n; i++) { tmpV.fromArray(this.loc, i * 3).applyMatrix4(this.raiz.matrixWorld); w.push(tmpV.x, tmpV.y, tmpV.z); }
+    this.nube = puntos(w, CY, 0.13, 1);
+    const ca = this.nube.geometry.attributes.aColor.array, c = new THREE.Color();
+    for (let i = 0; i < n; i++) { c.set(cols[(Math.random() * 4) | 0]); ca[i * 3] = c.r; ca[i * 3 + 1] = c.g; ca[i * 3 + 2] = c.b; }
+    scene.add(this.nube);
+    this.vb = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      tmpV.set(w[i * 3] - this.pos.x, w[i * 3 + 1] - this.pos.y, w[i * 3 + 2] - this.pos.z).normalize();
+      const sp = 3 + Math.random() * 9;
+      this.vb[i * 3] = tmpV.x * sp + (Math.random() - .5) * 2; this.vb[i * 3 + 1] = tmpV.y * sp + (Math.random() - .5) * 2; this.vb[i * 3 + 2] = tmpV.z * sp + (Math.random() - .5) * 2;
+    }
+    this.b.g.visible = false;
+    flash(0.9); temblor = 0.6; SFX.boom();
+    for (let i = 0; i < 120; i++) chispas.emit(this.pos.x, this.pos.y, this.pos.z, (Math.random() - .5) * 18, (Math.random() - .5) * 18, (Math.random() - .5) * 18, new THREE.Color(AM), 0.25, 0.8 + Math.random() * .6);
+    aviso(reconstruir ? '💥 ' + this.nombre + ' DESINTEGRADO' : '');
+  }
+  actBoom(dt) {
+    this.tb += dt; const pa = this.nube.geometry.attributes.position, p = pa.array, n = p.length / 3, al = this.nube.geometry.attributes.aAlpha.array;
+    if (this.tb < 1.15 || !this.reconstruir) {
+      const f = Math.pow(0.95, dt * 60);
+      for (let i = 0; i < n * 3; i++) { this.vb[i] *= f; p[i] += this.vb[i] * dt; }
+      if (!this.reconstruir) { const a = Math.max(0, 1 - this.tb / 1.4); al.fill(a); this.nube.geometry.attributes.aAlpha.needsUpdate = true; if (this.tb > 1.4) { this.borrar(); return; } }
+    } else {
+      if (!this.sonoReforma) { this.sonoReforma = true; SFX.reforma(); }
+      this.raiz.updateMatrixWorld(true);
+      const k = 1 - Math.exp(-dt * (3 + (this.tb - 1.15) * 6));
+      for (let i = 0; i < n; i++) {
+        tmpV.fromArray(this.loc, i * 3).applyMatrix4(this.raiz.matrixWorld);
+        p[i * 3] += (tmpV.x - p[i * 3]) * k; p[i * 3 + 1] += (tmpV.y - p[i * 3 + 1]) * k; p[i * 3 + 2] += (tmpV.z - p[i * 3 + 2]) * k;
+      }
+      if (this.tb > 2.5) {
+        scene.remove(this.nube); this.nube.geometry.dispose(); this.nube = null;
+        this.b.g.visible = true; this.estado = 'ok'; this.s = this.ts * 1.35; this.sonoReforma = false; flash(0.4);
+        return;
+      }
+    }
+    pa.needsUpdate = true;
+  }
+  borrar() {
+    this.estado = 'fuera'; if (this.nube) { scene.remove(this.nube); this.nube.geometry.dispose(); }
+    scene.remove(this.raiz); this.raiz.traverse(o => o.geometry?.dispose());
+    holos.splice(holos.indexOf(this), 1);
+  }
+  update(dt, t) {
+    this.t += dt;
+    this.s += (this.ts - this.s) * Math.min(1, dt * 7);
+    this.raiz.scale.setScalar(this.escala);
+    if (this.agarres.size === 0) {
+      this.pos.addScaledVector(this.vel, dt);
+      this.vel.multiplyScalar(Math.pow(0.986, dt * 60));
+      this.vel.z += -this.pos.z * dt * 1.2;
+      const f = (CAMZ - this.pos.z) / CAMZ, R = this.r * this.escala * 0.75;
+      const bx = viewW / 2 * f - R, by = viewH / 2 * f - R;
+      const rebote = (eje, lim) => {
+        if (Math.abs(this.pos[eje]) > lim && lim > 0) {
+          const v = Math.abs(this.vel[eje]); this.pos[eje] = Math.sign(this.pos[eje]) * lim; this.vel[eje] = -Math.sign(this.pos[eje]) * v * 0.72;
+          if (v > 2) { SFX.rebote(v); for (let i = 0; i < 18; i++) chispas.emit(this.pos.x, this.pos.y, this.pos.z, (Math.random() - .5) * 6, (Math.random() - .5) * 6, (Math.random() - .5) * 6, new THREE.Color(CY), 0.18, 0.5); }
+        }
+      };
+      rebote('x', bx); rebote('y', by);
+      this.pos.z = Math.max(-7, Math.min(3.5, this.pos.z));
+    }
+    this.raiz.rotation.x += this.giro.x * dt; this.raiz.rotation.y += this.giro.y * dt; this.raiz.rotation.z += this.giro.z * dt;
+    if (!this.dos) this.giro.lerp(GIRO_BASE, 1 - Math.pow(0.985, dt * 60));
+    this.b.up(this.t, dt);
+    if (this.estado === 'boom') this.actBoom(dt);
+  }
+}
+
+function aPantalla(v) { tmpV.copy(v).project(camera); return [(tmpV.x * .5 + .5) * W, (-tmpV.y * .5 + .5) * H]; }
+function aMundo(px, py, z = 0) { const f = (CAMZ - z) / CAMZ; return new THREE.Vector3((px / W - .5) * viewW * f, (.5 - py / H) * viewH * f, z); }
+function holoEn(px, py, margen = 1.15) {
+  let mejor = null, md = 1e9;
+  for (const h of holos) { if (h.estado !== 'ok') continue; const s = h.pantalla(), d = Math.hypot(px - s.x, py - s.y) / s.r; if (d < margen && d < md) { md = d; mejor = h; } }
+  return mejor;
+}
+function crearHolo(tipo, x, y) {
+  const vivos = holos.filter(h => h.estado === 'ok');
+  if (vivos.length >= 7) vivos[0].explotar(false);
+  const h = new Holo(tipo, x, y); holos.push(h); return h;
+}
+function colocarIniciales() {
+  const v = W / H < 1;
+  crearHolo(0, v ? 0 : -viewW * 0.28, v ? viewH * 0.27 : 0.3);
+  crearHolo(1, 0, v ? 0 : -0.4);
+  crearHolo(2, v ? 0 : viewW * 0.28, v ? -viewH * 0.27 : 0.3);
+}
+
+/* ================= SONIDO (sintetizado) ================= */
+const SFX = {
+  ctx: null,
+  iniciar() {
+    if (this.ctx) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    this.ctx = new C(); this.m = this.ctx.createGain(); this.m.gain.value = 0.5; this.m.connect(this.ctx.destination);
+    this.hum = this.ctx.createOscillator(); this.hum.type = 'sawtooth'; this.humF = this.ctx.createBiquadFilter(); this.humF.type = 'lowpass'; this.humF.frequency.value = 900;
+    this.humG = this.ctx.createGain(); this.humG.gain.value = 0; this.hum.connect(this.humF).connect(this.humG).connect(this.m); this.hum.start();
+  },
+  tono(f, d, tipo = 'sine', v = 0.2, f2 = null) {
+    const c = this.ctx; if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.type = tipo; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(this.m); o.start(t); o.stop(t + d + 0.05);
+  },
+  ruido(d, v, f1, f2) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime, n = c.sampleRate * d, b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0);
+    for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = c.createBufferSource(); s.buffer = b; const fl = c.createBiquadFilter(); fl.type = 'lowpass';
+    fl.frequency.setValueAtTime(f1, t); fl.frequency.exponentialRampToValueAtTime(f2, t + d);
+    const g = c.createGain(); g.gain.value = v; s.connect(fl).connect(g).connect(this.m); s.start(t);
+  },
+  agarrar() { this.tono(520, .12, 'triangle', .16, 1000); this.tono(1560, .09, 'sine', .05); },
+  soltar() { this.tono(760, .1, 'triangle', .1, 320); },
+  lanzar() { this.ruido(.4, .3, 4000, 300); },
+  boom() { this.ruido(1.1, .7, 2600, 50); this.tono(120, .9, 'sine', .5, 28); },
+  reforma() { [660, 880, 1320, 1760].forEach((f, i) => setTimeout(() => this.tono(f, .3, 'sine', .09), i * 80)); },
+  crear() { this.tono(180, .6, 'sawtooth', .07, 1800); this.tono(900, .4, 'sine', .08, 2400); },
+  rebote(v) { this.tono(260 + v * 20, .07, 'square', Math.min(.07, v * .008)); },
+  tic() { this.tono(1200, .04, 'sine', .05); },
+  zumbido(n) { if (!this.ctx) return; const t = this.ctx.currentTime; this.humG.gain.setTargetAtTime(n * 0.05, t, 0.05); this.hum.frequency.setTargetAtTime(90 + n * 260, t, 0.05); }
+};
+
+/* ================= EFECTOS ================= */
+let temblor = 0, bloomExtra = 0;
+function flash(v) { bloomExtra = Math.max(bloomExtra, v); }
+const elAviso = $('#aviso'); let avisoT = 0;
+function aviso(txt) { if (!txt) return; elAviso.textContent = txt; elAviso.style.opacity = 1; avisoT = 1.6; }
+const ondas = [];
+
+/* ================= MANOS (motor) ================= */
+const manos = new Manos({ maxManos: 2 });
+const estado = {}; // por mano: agarre, historial
+const est = id => estado[id] ||= { holo: null, off: new THREE.Vector3(), z0: 0, hist: [], prevPunta: null, prevC: null };
+
+manos.on('pinzaInicio', m => {
+  const e = est(m.id);
+  const h = holoEn(m.pinzaPx[0], m.pinzaPx[1]);
+  if (h) {
+    e.holo = h; h.agarres.add(m.id); e.z0 = h.pos.z;
+    e.off.copy(h.pos).sub(aMundo(m.pinzaPx[0], m.pinzaPx[1], h.pos.z)); e.hist = [];
+    h.vel.set(0, 0, 0); h.dos = null;
+    SFX.agarrar(); aviso(h.agarres.size > 1 ? '👐 MODO DOS MANOS' : '🤏 ' + h.nombre);
+    const w = aMundo(m.pinzaPx[0], m.pinzaPx[1], h.pos.z);
+    for (let i = 0; i < 40; i++) chispas.emit(w.x, w.y, w.z, (Math.random() - .5) * 5, (Math.random() - .5) * 5, (Math.random() - .5) * 5, new THREE.Color(AM), 0.16, 0.5);
+  } else { ondas.push({ x: m.pinzaPx[0], y: m.pinzaPx[1], t: 0 }); SFX.tic(); }
+});
+manos.on('pinzaFin', m => {
+  const e = est(m.id), h = e.holo; if (!h) return;
+  h.agarres.delete(m.id); e.holo = null; h.dos = null;
+  if (h.agarres.size === 0) {
+    const v = new THREE.Vector3(); e.hist.forEach(x => v.add(x)); if (e.hist.length) v.divideScalar(e.hist.length);
+    if (v.length() > 28) v.setLength(28);
+    h.vel.copy(v); h.giro.y += v.x * 0.25; h.giro.x -= v.y * 0.25;
+    if (v.length() > 7) { SFX.lanzar(); aviso('🚀 ¡LANZADO!'); } else SFX.soltar();
+  } else {
+    // queda otra mano: recalcula su desfase para que no salte
+    for (const id of h.agarres) { const o = est(id), om = manos.manos.find(x => x.id === id); if (om) { o.off.copy(h.pos).sub(aMundo(om.pinzaPx[0], om.pinzaPx[1], h.pos.z)); o.z0 = h.pos.z; } }
+  }
+});
+manos.on('punoInicio', m => {
+  const h = holoEn(m.centroPx[0], m.centroPx[1], 1.3);
+  if (h) h.explotar(true);
+});
+manos.on('juntarManos', j => {
+  const w = aMundo(j.centroPx[0], j.centroPx[1], 0);
+  const h = crearHolo(siguiente, w.x, w.y); siguiente = (siguiente + 1) % FABRICAS.length;
+  h.s = 0.01; SFX.crear(); flash(0.6); aviso('✨ NUEVO HOLOGRAMA: ' + h.nombre);
+  for (let i = 0; i < 160; i++) { const a = Math.random() * Math.PI * 2; chispas.emit(w.x, w.y, 0, Math.cos(a) * 7, Math.sin(a) * 7, (Math.random() - .5) * 3, new THREE.Color(CY), 0.2, 1); }
+});
+
+const colPint = new THREE.Color();
+function procesarManos(lista, dt, t) {
+  let pintando = 0;
+  for (const m of lista) {
+    const e = est(m.id);
+    // agarrar con una mano
+    if (e.holo && e.holo.agarres.size === 1 && m.pinza) {
+      const h = e.holo;
+      const zt = m.raton ? h.pos.z : Math.max(-7, Math.min(3.5, e.z0 + m.profundidad * 9));
+      const obj = aMundo(m.pinzaPx[0], m.pinzaPx[1], zt).add(e.off);
+      const prev = h.pos.clone(); h.pos.lerp(obj, Math.min(1, dt * 22));
+      e.hist.push(h.pos.clone().sub(prev).divideScalar(dt)); if (e.hist.length > 5) e.hist.shift();
+    }
+    // pintar con el índice
+    if (m.apunta && !e.holo) {
+      const p = aMundo(m.indicePx[0], m.indicePx[1], 0.5);
+      if (e.prevPunta) {
+        const d = p.distanceTo(e.prevPunta), pasos = Math.min(40, Math.ceil(d / 0.03));
+        for (let i = 0; i < pasos; i++) {
+          const q = e.prevPunta.clone().lerp(p, i / pasos);
+          colPint.setHSL((0.5 + 0.18 * Math.sin(t * 0.8 + i * 0.01) + (m.id === 'Left' ? 0.35 : 0)) % 1, 1, 0.6);
+          pintura.emit(q.x + (Math.random() - .5) * .04, q.y + (Math.random() - .5) * .04, q.z, (Math.random() - .5) * .15, (Math.random() - .5) * .15, (Math.random() - .5) * .15, colPint, 0.2 + Math.random() * 0.15, 4 + Math.random());
+        }
+        pintando = Math.max(pintando, Math.min(1, d / dt / 12));
+      }
+      e.prevPunta = p;
+    } else e.prevPunta = null;
+    // girar con la mano abierta
+    if (m.abierta && !e.holo) {
+      const h = holoEn(m.centroPx[0], m.centroPx[1], 1.1);
+      if (h) { const k = viewW / W; h.giro.y += m.vel[0] * k * dt * 1.4; h.giro.x += m.vel[1] * k * dt * 1.4; }
+    }
+  }
+  // agarrar con dos manos: escalar y girar
+  for (const h of holos) {
+    if (h.agarres.size < 2) continue;
+    const ids = [...h.agarres].slice(0, 2), ms = ids.map(id => lista.find(m => m.id === id));
+    if (ms.some(x => !x)) continue;
+    const [a, b] = ms, d = Math.hypot(a.pinzaPx[0] - b.pinzaPx[0], a.pinzaPx[1] - b.pinzaPx[1]), an = Math.atan2(b.pinzaPx[1] - a.pinzaPx[1], b.pinzaPx[0] - a.pinzaPx[0]);
+    if (!h.dos) h.dos = { d0: Math.max(20, d), s0: h.ts, a0: an, rz0: h.raiz.rotation.z };
+    h.ts = Math.max(0.3, Math.min(3.5, h.dos.s0 * d / h.dos.d0));
+    h.raiz.rotation.z = h.dos.rz0 - (an - h.dos.a0); h.giro.set(0, 0, 0);
+    const mid = aMundo((a.pinzaPx[0] + b.pinzaPx[0]) / 2, (a.pinzaPx[1] + b.pinzaPx[1]) / 2, h.pos.z);
+    h.pos.lerp(mid, Math.min(1, dt * 15));
+    ids.forEach(id => est(id).hist = []);
+    if (Math.random() < 0.02) aviso('ESCALA ×' + h.ts.toFixed(1));
+  }
+  // limpiar estados de manos que ya no están
+  for (const id in estado) if (!lista.find(m => m.id === id) && !estado[id].holo) delete estado[id];
+  SFX.zumbido(pintando);
+}
+
+/* ================= HUD 2D ================= */
+function esquinas(x, y, r, color, txt) {
+  const l = r * 0.35; hx.strokeStyle = color; hx.lineWidth = 2; hx.shadowColor = color; hx.shadowBlur = 10; hx.beginPath();
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { hx.moveTo(x + sx * r, y + sy * (r - l)); hx.lineTo(x + sx * r, y + sy * r); hx.lineTo(x + sx * (r - l), y + sy * r); });
+  hx.stroke();
+  if (txt) { hx.fillStyle = color; hx.font = '12px "Share Tech Mono"'; hx.fillText(txt, x - r, y - r - 8); }
+}
+function dibujarHUD(lista, t, dt) {
+  hx.setTransform(DPR, 0, 0, DPR, 0, 0); hx.clearRect(0, 0, W, H);
+  // marcos de hologramas señalados
+  for (const h of holos) {
+    if (h.estado !== 'ok') continue;
+    const s = h.pantalla(); let cerca = h.agarres.size > 0;
+    if (!cerca) for (const m of lista) if (Math.hypot(m.pinzaPx[0] - s.x, m.pinzaPx[1] - s.y) < s.r * 1.15 || Math.hypot(m.centroPx[0] - s.x, m.centroPx[1] - s.y) < s.r * 1.1) cerca = true;
+    h.foco += ((cerca ? 1 : 0) - h.foco) * Math.min(1, dt * 10);
+    if (h.foco > 0.02) {
+      hx.globalAlpha = h.foco;
+      const col = h.agarres.size ? '#ffb347' : '#3ff0ff';
+      esquinas(s.x, s.y, s.r * (1.2 - 0.1 * h.foco), col, `${h.nombre} #${String(h.id).padStart(2, '0')}  Z:${h.pos.z >= 0 ? '+' : ''}${h.pos.z.toFixed(1)}  ×${h.ts.toFixed(1)}`);
+      hx.globalAlpha = 1;
+    }
+  }
+  // esqueleto
+  manos.dibujarEsqueleto(hx);
+  // retículas
+  for (const m of lista) {
+    const e = estado[m.id], [x, y] = m.apunta ? m.indicePx : m.pinzaPx, col = m.pinza ? '#ffb347' : m.puno ? '#ff4fd8' : '#3ff0ff';
+    const r = m.pinza ? 13 : 24 + Math.sin(t * 4) * 2;
+    hx.strokeStyle = col; hx.shadowColor = col; hx.shadowBlur = 12; hx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) { const a = t * (i % 2 ? -2 : 2.6) + i * 2.1; hx.beginPath(); hx.arc(x, y, r + i * 5, a, a + 1.2); hx.stroke(); }
+    hx.beginPath(); hx.arc(x, y, 2.5, 0, Math.PI * 2); hx.fillStyle = col; hx.fill();
+    if (e?.holo) { const s = e.holo.pantalla(); hx.setLineDash([4, 6]); hx.beginPath(); hx.moveTo(x, y); hx.lineTo(s.x, s.y); hx.stroke(); hx.setLineDash([]); }
+    hx.shadowBlur = 6; hx.font = '12px "Share Tech Mono"'; hx.fillStyle = col;
+    const lx = m.puntos ? m.puntos[0][0] + 18 : x + 30, ly = m.puntos ? m.puntos[0][1] + 18 : y + 30;
+    hx.fillText(Manos.gesto(m) + (m.raton ? ' · RATÓN' : ' · ' + (m.lado === 'Left' ? 'IZQ' : m.lado === 'Right' ? 'DCHA' : m.lado)), lx, ly);
+    if (m.puntos) hx.fillText(`X:${(m.centroPx[0] / W * 2 - 1).toFixed(2)} Y:${(1 - m.centroPx[1] / H * 2).toFixed(2)}`, lx, ly + 15);
+  }
+  // ondas de pellizco en el vacío
+  for (let i = ondas.length - 1; i >= 0; i--) {
+    const o = ondas[i]; o.t += dt; if (o.t > 0.6) { ondas.splice(i, 1); continue; }
+    hx.globalAlpha = 1 - o.t / 0.6; hx.strokeStyle = '#3ff0ff'; hx.beginPath(); hx.arc(o.x, o.y, 10 + o.t * 90, 0, Math.PI * 2); hx.stroke(); hx.globalAlpha = 1;
+  }
+  hx.shadowBlur = 0;
+  // radar de esquina
+  const rx = W - 58, ry = 78; hx.strokeStyle = 'rgba(63,240,255,.45)'; hx.lineWidth = 1;
+  hx.beginPath(); hx.arc(rx, ry, 30, 0, Math.PI * 2); hx.moveTo(rx + 18, ry); hx.arc(rx, ry, 18, 0, Math.PI * 2); hx.stroke();
+  hx.strokeStyle = 'rgba(63,240,255,.9)'; hx.beginPath(); hx.moveTo(rx, ry); hx.lineTo(rx + Math.cos(t * 2) * 30, ry + Math.sin(t * 2) * 30); hx.stroke();
+  for (const m of lista) { hx.fillStyle = '#ffb347'; hx.beginPath(); hx.arc(rx + (m.centroPx[0] / W - .5) * 50, ry + (m.centroPx[1] / H - .5) * 50, 2.5, 0, 7); hx.fill(); }
+}
+
+/* ================= BUCLE ================= */
+let ultimo = performance.now(), T = 0, fpsN = 0, fpsT = 0, fps = 60, sinManos = 0, iniciado = false;
+function bucle(ahora) {
+  requestAnimationFrame(bucle);
+  const dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora; T += dt;
+  const lista = iniciado ? manos.actualizar(ahora) : [];
+  procesarManos(lista, dt, T);
+  // los hologramas se empujan entre sí para no solaparse
+  for (let i = 0; i < holos.length; i++) for (let j = i + 1; j < holos.length; j++) {
+    const a = holos[i], b = holos[j]; if (a.estado !== 'ok' || b.estado !== 'ok') continue;
+    tmpV.subVectors(b.pos, a.pos); const d = tmpV.length() || 0.01, min = (a.r * a.escala + b.r * b.escala) * 0.85;
+    if (d < min) { tmpV.multiplyScalar((min - d) / d * 6 * dt); if (!a.agarres.size) a.vel.sub(tmpV); if (!b.agarres.size) b.vel.add(tmpV); }
+  }
+  holos.slice().forEach(h => h.update(dt, T));
+  pintura.update(dt); chispas.update(dt);
+  polvo.rotation.y = Math.sin(T * 0.05) * 0.1;
+  if (matVideo) matVideo.uniforms.uT.value = T;
+  temblor *= Math.pow(0.9, dt * 60); camera.position.x = Math.sin(T * 70) * temblor * 0.12; camera.position.y = Math.cos(T * 63) * temblor * 0.12;
+  bloomExtra *= Math.pow(0.92, dt * 60); bloom.strength = BLOOM + bloomExtra;
+  if (avisoT > 0) { avisoT -= dt; if (avisoT <= 0) elAviso.style.opacity = 0; }
+  composer.render();
+  dibujarHUD(lista, T, dt);
+  // estadísticas
+  fpsN++; fpsT += dt; if (fpsT > 0.5) { fps = Math.round(fpsN / fpsT); fpsN = 0; fpsT = 0;
+    const reales = lista.filter(m => !m.raton).length;
+    $('#stats').innerHTML = `FPS ${fps} · MANOS ${reales} · HOLOS ${holos.filter(h => h.estado !== 'fuera').length}`;
+    $('#reloj').textContent = new Date().toLocaleTimeString('es-ES');
+  }
+  if (manos.camara) { const reales = lista.filter(m => !m.raton).length; sinManos = reales ? 0 : sinManos + dt; $('#pista').style.opacity = sinManos > 2.5 ? 1 : 0; }
+}
+
+function redimensionar() {
+  W = innerWidth; H = innerHeight; DPR = Math.min(devicePixelRatio || 1, 2); PR.value = DPR;
+  renderer.setPixelRatio(DPR); renderer.setSize(W, H); composer.setPixelRatio?.(DPR); composer.setSize(W, H);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  hud.width = W * DPR; hud.height = H * DPR;
+  viewH = 2 * CAMZ * TANH; viewW = viewH * W / H; baseScale = W / H < 1 ? 0.6 : 1;
+  ajustarPlanoVideo();
+}
+addEventListener('resize', redimensionar);
+redimensionar(); colocarIniciales();
+requestAnimationFrame(bucle);
+
+addEventListener('wheel', ev => { const h = holoEn(ev.clientX, ev.clientY, 1.3); if (h) { h.ts = Math.max(0.3, Math.min(3.5, h.ts * Math.exp(-ev.deltaY * 0.0012))); } }, { passive: true });
+addEventListener('keydown', ev => {
+  if (ev.key === 'n' || ev.key === 'N') { const R = manos._raton, w = aMundo(R.x || W / 2, R.y || H / 2, 0); const h = crearHolo(siguiente, w.x, w.y); siguiente = (siguiente + 1) % FABRICAS.length; SFX.crear(); aviso('✨ NUEVO HOLOGRAMA: ' + h.nombre); }
+});
+
+/* ================= INICIO ================= */
+const elEstado = $('#estado');
+function empezar(modo) {
+  SFX.iniciar(); iniciado = true;
+  $('#intro').classList.add('fuera'); $('#guia').classList.remove('oculta');
+  $('#modo').textContent = modo === 'cam' ? 'CÁMARA ONLINE' : 'MODO RATÓN';
+  setTimeout(() => $('#guia').classList.add('oculta'), 14000);
+  aviso(modo === 'cam' ? 'SISTEMA ONLINE' : 'ARRASTRA LOS HOLOGRAMAS');
+}
+$('#bCam').onclick = async () => {
+  SFX.iniciar(); $('#bCam').disabled = true;
+  try {
+    await manos.iniciar(txt => elEstado.textContent = txt);
+    crearPlanoVideo(manos.video); empezar('cam');
+  } catch (e) {
+    console.error(e); $('#bCam').disabled = false;
+    elEstado.textContent = e.name === 'NotAllowedError' ? 'Permiso de cámara denegado. Puedes probar con el ratón.' : 'No se pudo iniciar la cámara (' + (e.message || e.name) + ').';
+  }
+};
+$('#bRaton').onclick = () => empezar('raton');
+$('#bGuia').onclick = () => $('#guia').classList.toggle('oculta');
+
+/* ---- compartir e instalar ---- */
+const URL_APP = 'https://puntofibra.github.io/holomanos/';
+const TXT = '🖐️ HOLOMANOS: controla hologramas 3D con tus manos usando la cámara. ¡Pruébalo!';
+const modal = $('#modal');
+function abrirModal(tit, html) { $('#mTit').textContent = tit; $('#mCuerpo').innerHTML = html; modal.classList.add('ver'); }
+$('#mCerrar').onclick = () => modal.classList.remove('ver');
+async function compartir() {
+  if (navigator.share) { try { await navigator.share({ title: 'HOLOMANOS', text: TXT, url: URL_APP }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  abrirModal('COMPARTIR', `
+    <button class="btn" onclick="window.open('https://wa.me/?text='+encodeURIComponent('${TXT} ${URL_APP}'))">WHATSAPP</button>
+    <button class="btn sec" onclick="location.href='mailto:?subject=HOLOMANOS&body='+encodeURIComponent('${TXT} ${URL_APP}')">CORREO</button>
+    <button class="btn sec" id="bCopiar">COPIAR ENLACE</button>`);
+  $('#bCopiar').onclick = () => { navigator.clipboard?.writeText(URL_APP); $('#bCopiar').textContent = '¡COPIADO!'; };
+}
+$('#bCompartir').onclick = compartir; $('#bComp2').onclick = compartir;
+let promptInstalar = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalar = e; });
+$('#bInstalar').onclick = async () => {
+  if (promptInstalar) { promptInstalar.prompt(); promptInstalar = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  abrirModal('INSTALAR', ios
+    ? '<p>En iPhone: pulsa el botón <b>Compartir</b> (el cuadrado con la flecha) de Safari y elige <b>«Añadir a pantalla de inicio»</b>.</p>'
+    : '<p>Abre el menú del navegador (⋮) y elige <b>«Instalar aplicación»</b> o <b>«Añadir a pantalla de inicio»</b>.</p>');
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
